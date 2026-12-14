@@ -2,6 +2,10 @@ group = "com.ecom"
 version = "0.0.1-SNAPSHOT"
 description = "provision"
 
+plugins {
+    id("java-library")
+}
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
@@ -9,13 +13,10 @@ java {
 }
 
 dependencies {
-    implementation(project(":core")) {
-        exclude(group = "org.springframework.kafka", module = "spring-kafka")
-    }
-//	implementation("org.springframework.boot:spring-boot-starter-flyway")
+    // api: services that use this library also compile against the core event contracts and Kafka types.
+    api(project(":core"))
     implementation("org.flywaydb:flyway-core:12.6.1")
     runtimeOnly("org.flywaydb:flyway-database-postgresql:12.6.1")
-//	testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
     compileOnly("org.projectlombok:lombok:1.18.46")
     annotationProcessor("org.projectlombok:lombok:1.18.46")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

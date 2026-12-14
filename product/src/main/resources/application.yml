@@ -23,24 +23,15 @@ spring:
     init:
       platform: postgres
   kafka:
-    bootstrap-servers: localhost:9092
-    consumer:
-      group-id: ecom-consumer-group
-      auto-offset-reset: earliest
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        spring.json.trusted.packages: "*"
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    # Consumers and producers of the provisioning events are configured by the provision library
+    # (typed JSON, one consumer group per service, retries + dead-letter topic). Do not set
+    # serializers or a shared group-id here: a shared group-id means only ONE service gets each event.
 
 provision:
+  service: PRODUCT
   multitenancy:
     enabled: true
-    entity-package: com.ecom.product.entities
   api:
     enabled: true
     identifier: product
-
-

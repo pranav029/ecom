@@ -24,8 +24,13 @@ public class Tenant extends AbstractEntity {
     @Column(name = "company_code", nullable = false)
     private String companyCode;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private TenantStatus status = TenantStatus.PENDING;
+
+    /** Correlation id of the current provisioning attempt; replies carrying another id are stale. */
+    @Column(name = "provisioning_id")
+    private String provisioningId;
 
     @OneToMany(mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<User> users = new HashSet<>();

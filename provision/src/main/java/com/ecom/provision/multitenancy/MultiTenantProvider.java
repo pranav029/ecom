@@ -2,23 +2,20 @@ package com.ecom.provision.multitenancy;
 
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.engine.jdbc.connections.spi.MultiTenantConnectionProvider;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 
-@Component
+/** Schema-per-tenant: points the pooled connection's {@code search_path} at the tenant schema. */
 @Slf4j
-@ConditionalOnProperty(name = "provision.multitenancy.enabled", havingValue = "true")
 public class MultiTenantProvider implements MultiTenantConnectionProvider<String> {
     private final DataSource dataSource;
 
     public MultiTenantProvider(DataSource dataSource) {
         this.dataSource = dataSource;
     }
-
 
     @Override
     public Connection getAnyConnection() throws SQLException {
@@ -31,30 +28,37 @@ public class MultiTenantProvider implements MultiTenantConnectionProvider<String
     }
 
     @Override
-    public Connection getConnection(String tenantIdentifier) throws SQLException {
-        log.debug("Getting connection for tenant: {}", tenantIdentifier);
+    public Connection getConnection(String schemaName) throws SQLException {
         final Connection connection = getAnyConnection();
         try {
-            if (tenantIdentifier != null && !tenantIdentifier.equals("public") ) {
-                String sql = String.format("SET search_path TO %s, public",tenantIdentifier);
-                connection.createStatement().execute(sql);
-                log.trace("Set search_path to: {}", tenantIdentifier);
-            }
-        } catch (final SQLException e) {
-            log.error("Error getting connection for tenant: {}", tenantIdentifier, e);
+            setSearchPath(connection, schemaName);
+            log.trace("search_path set to {}", schemaName);
+            return connection;
+        } catch (SQLException | RuntimeException e) {
+            connection.close();
             throw e;
         }
-        return connection;
     }
 
     @Override
-    public void releaseConnection(String tenantIdentifier, Connection connection) throws SQLException {
+    public void releaseConnection(String schemaName, Connection connection) throws SQLException {
         try {
-            connection.createStatement().execute("SET search_path TO public");
-        } catch (final SQLException e) {
-            log.error("Error getting connection for tenant: {}", tenantIdentifier, e);
+            // Reset before the connection goes back to the pool so it cannot leak into another tenant.
+            setSearchPath(connection, TenantSchemas.DEFAULT_SCHEMA);
+        } catch (SQLException e) {
+            log.error("Could not reset search_path after using schema {}", schemaName, e);
+        } finally {
+            connection.close();
         }
-        connection.close();
+    }
+
+    private static void setSearchPath(Connection connection, String schemaName) throws SQLException {
+        String sql = TenantSchemas.DEFAULT_SCHEMA.equals(schemaName)
+                ? "SET search_path TO public"
+                : "SET search_path TO " + TenantSchemas.quote(schemaName) + ", public";
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
     }
 
     @Override
@@ -64,11 +68,11 @@ public class MultiTenantProvider implements MultiTenantConnectionProvider<String
 
     @Override
     public boolean isUnwrappableAs(Class<?> aClass) {
-        return MultiTenantConnectionProvider.class.equals(aClass) ||
-                this.getClass().isAssignableFrom(aClass);
+        return aClass.isAssignableFrom(getClass());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public <T> T unwrap(Class<T> aClass) {
         if (isUnwrappableAs(aClass)) {
             return (T) this;
